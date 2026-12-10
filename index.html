@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>GAME MARKET</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141d33;--muted:#91a0bd;--blue:#3185ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f7fb;font:15px system-ui,sans-serif}
+header{padding:22px 18px 16px;background:linear-gradient(135deg,#142b50,#10182b)}
+h1{margin:0;font-size:23px}header p{margin:6px 0 0;color:#b9c8e4}
+nav{display:flex;gap:8px;padding:12px 14px;position:sticky;top:0;background:#0b1020;z-index:2}
+button{border:0;border-radius:12px;padding:11px 14px;background:var(--panel);color:white;font-weight:600}
+button.primary{background:var(--blue)}nav button{flex:1}
+main{padding:8px 14px 28px}.section-title{display:flex;justify-content:space-between;align-items:center}
+.card{background:var(--panel);border:1px solid #263451;border-radius:16px;padding:14px;margin:10px 0}
+.tag{color:#83b6ff;font-size:12px}.price{font-size:19px;font-weight:750;margin:8px 0}
+.muted{color:var(--muted);font-size:13px}.row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+input,textarea{width:100%;background:#0c1426;border:1px solid #31415f;border-radius:10px;padding:12px;color:white;margin:6px 0 12px}
+textarea{min-height:75px}.hidden{display:none}.empty{text-align:center;color:var(--muted);padding:28px 8px}
+</style></head>
+<body>
+<header><h1>GAME MARKET</h1><p>Игровая торговая площадка внутри Telegram</p></header>
+<nav><button class="primary" onclick="show('catalog')">Каталог</button><button onclick="show('sell')">Продать</button><button onclick="show('profile')">Профиль</button></nav>
+<main>
+<section id="catalog">
+<div class="section-title"><h2>Объявления</h2><button onclick="loadListings()">Обновить</button></div>
+<div id="items"><div class="empty">Загрузка объявлений…</div></div>
+</section>
+<section id="sell" class="hidden">
+<h2>Новое объявление</h2>
+<label>Игра</label><input id="game" placeholder="Например, PUBG Mobile">
+<label>Название товара</label><input id="title" placeholder="Что продаёте?">
+<label>Описание</label><textarea id="description" placeholder="Условия и подробности"></textarea>
+<label>Цена (₽)</label><input id="price" type="number" min="1" placeholder="100">
+<button class="primary" style="width:100%" onclick="createListing()">Опубликовать объявление</button>
+<p class="muted">Публикация доступна после открытия Mini App из Telegram.</p>
+</section>
+<section id="profile" class="hidden">
+<h2>Профиль</h2><div class="card" id="profile-card">Загрузка профиля…</div>
+<p class="muted">Баланс и реальные выплаты будут подключены после интеграции платёжного провайдера.</p>
+</section>
+</main>
+<script>
+const tg=window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+const auth= tg?.initData ? "tma "+tg.initData : "";
+function show(id){["catalog","sell","profile"].forEach(x=>document.getElementById(x).classList.toggle("hidden",x!==id));}
+async function loadListings(){
+ const box=document.getElementById("items");
+ try{const r=await fetch("/api/listings");const data=await r.json();
+ if(!data.length){box.innerHTML='<div class="empty">Пока нет объявлений. Станьте первым продавцом.</div>';return;}
+ box.innerHTML=data.map(x=>`<article class="card"><div class="tag">${esc(x.game)}</div><b>${esc(x.title)}</b><p class="muted">${esc(x.description||"Без описания")}</p><div class="row"><div class="price">${Number(x.price).toLocaleString("ru-RU")} ₽</div><button class="primary" onclick="buy(${x.id})">Купить</button></div></article>`).join("");
+ }catch(e){box.innerHTML='<div class="empty">Не удалось загрузить объявления.</div>';}
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function createListing(){
+ if(!auth){alert("Откройте площадку через Telegram-бота.");return;}
+ const body={game:game.value,title:title.value,description:description.value,price:Number(price.value)};
+ const r=await fetch("/api/listings",{method:"POST",headers:{"Content-Type":"application/json","Authorization":auth},body:JSON.stringify(body)});
+ const d=await r.json(); if(!r.ok){alert(d.detail||"Ошибка");return;}
+ alert("Объявление опубликовано");show("catalog");loadListings();
+}
+async function buy(id){
+ if(!auth){alert("Откройте площадку через Telegram-бота.");return;}
+ const r=await fetch("/api/orders/"+id,{method:"POST",headers:{"Authorization":auth}});
+ const d=await r.json();alert(r.ok?`Создан тестовый заказ №${d.order_id}. Оплата пока не подключена.`:(d.detail||"Ошибка"));
+}
+async function loadMe(){
+ const el=document.getElementById("profile-card");
+ if(!auth){el.textContent="Откройте Mini App через Telegram-бота.";return;}
+ try{const r=await fetch("/api/me",{headers:{"Authorization":auth}});const u=await r.json();el.innerHTML=`<b>${esc(u.first_name||"Пользователь")}</b><p class="muted">@${esc(u.username||"без username")}</p><p class="muted">Telegram ID: ${u.id}</p>`;}catch(e){el.textContent="Не удалось загрузить профиль.";}
+}
+loadListings();loadMe();
+</script></body></html>
